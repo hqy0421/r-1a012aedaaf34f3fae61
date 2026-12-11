@@ -5,7 +5,8 @@ import { Manuscript } from '../web/document/manuscript.js';
 import { changeSpan, countText, rangeWithin, splitLines } from '../web/document/text.js';
 import { EditHistory } from '../web/document/history.js';
 import { findInDraft } from '../web/document/search.js';
-import { Marginalia } from '../web/document/annotations.js';
+import { Marginalia, mapRangeThroughSpan } from '../web/document/annotations.js';
+import { candidateProjection } from '../web/preview/projection.js';
 import { ProofClips } from '../web/review/clips.js';
 import { DraftShelf } from '../web/review/drafts.js';
 import { ProofApprovals } from '../web/review/approvals.js';
@@ -134,4 +135,102 @@ test('resource report includes same-origin module and style transfers', () => {
     group: '合成输入', path: 'input/session.js', durationMs: 2.89,
     encodedBytes: 70, transferredBytes: 370
   }]);
+});
+
+test('candidate projects inline at the anchored selection without touching duplicate phrases', () => {
+  const sections = loadExample('short').sections;
+  const foreword = sections[0];
+  assert.equal(foreword.text.indexOf('旧桥'), 4);
+  assert.equal(foreword.text.indexOf('旧桥', 5), 11);
+  const candidate = { text: '桥', range: { start: 4, end: 6, direction: 'none' } };
+  const layout = candidateProjection(sections, 'foreword', candidate);
+  const page = layout.find((entry) => entry.id === 'foreword');
+  assert.equal(page.lines[0].value, '春潮抵达桥。候鸟停在旧桥东边。');
+  assert.deepEqual([page.candidateMark.start, page.candidateMark.end], [4, 5]);
+  assert.equal(page.lines.length, 3);
+  assert.equal(
+    layout.find((entry) => entry.id === 'map').lines[0].value,
+    sections[1].text.split('\n')[0]
+  );
+  assert.equal(candidateProjection(sections, 'foreword', null)
+    .find((entry) => entry.id === 'foreword').candidateMark, undefined);
+  // A collapsed insertion anchor is rendered at the cursor position.
+  const inserted = candidateProjection(sections, 'foreword',
+    { text: '又', range: { start: 0, end: 0 } });
+  assert.equal(inserted.find((entry) => entry.id === 'foreword').lines[0].value,
+    '又' + foreword.text.split('\n')[0]);
+});
+
+test('range mapping follows the exact change span and never searches text again', () => {
+  // Whole-selection replacement 旧桥(4..6) -> 桥 at 4..5.
+  assert.deepEqual(
+    mapRangeThroughSpan({ start: 4, end: 6 }, { from: 4, oldTo: 6, newTo: 5 }),
+    { start: 4, end: 5 }
+  );
+  // Later text shifts by -1.
+  assert.deepEqual(
+    mapRangeThroughSpan({ start: 21, end: 23 }, { from: 4, oldTo: 6, newTo: 5 }),
+    { start: 20, end: 22 }
+  );
+  // The manuscript diff is the minimal deletion of the first 旧 (4..5).
+  assert.deepEqual(
+    mapRangeThroughSpan({ start: 4, end: 6 }, { from: 4, oldTo: 5, newTo: 4 }),
+    { start: 4, end: 5 }
+  );
+  assert.deepEqual(
+    mapRangeThroughSpan({ start: 11, end: 13 }, { from: 4, oldTo: 5, newTo: 4 }),
+    { start: 10, end: 12 }
+  );
+});
+
+test('bridge edit remaps margin anchors positionally and flags only the touched note', () => {
+  const manuscript = new Manuscript(loadExample('short'));
+  const active = manuscript.active;
+  const margins = new Marginalia();
+  const firstBridgeNote = margins.add(active, { start: 4, end: 6 }, '第一处旧桥眉注');
+  const secondBridgeNote = margins.add(active, { start: 11, end: 13 }, '第二处旧桥眉注');
+  const laterNote = margins.add(active, { start: 21, end: 23 }, '后文青灯眉注');
+
+  const nextText = '春潮抵达桥。候鸟停在旧桥东边。\n第二行有青灯和纸船。\n在河岸抄录台听见第一班渡船。';
+  const change = manuscript.commit(nextText, 'composition', { start: 4, end: 5 });
+  assert.deepEqual(change.span, { from: 4, oldTo: 5, newTo: 4, removed: '旧', inserted: '' });
+  assert.equal(margins.syncChange(change), 3);
+
+  const byId = Object.fromEntries(margins.forSection('foreword').map((entry) => [entry.id, entry]));
+  const touched = byId[firstBridgeNote.id];
+  const duplicate = byId[secondBridgeNote.id];
+  const later = byId[laterNote.id];
+
+  // The note on the edited first bridge stays at the replacement spot and is
+  // flagged for re-review; it must not jump to the identical second 旧桥.
+  assert.deepEqual([touched.from, touched.to], [4, 5]);
+  assert.equal(touched.status, 'review');
+  assert.equal(touched.matches, false);
+  const touchedLocation = margins.locate(touched, manuscript.active);
+  assert.equal(manuscript.active.text.slice(touchedLocation.start, touchedLocation.end), '桥');
+  assert.equal(touchedLocation.label, '待复核');
+  assert.equal(manuscript.active.text.indexOf('旧桥'), 10);
+
+  // The note on the OTHER identical bridge keeps its own positional anchor.
+  assert.deepEqual([duplicate.from, duplicate.to], [10, 12]);
+  assert.equal(duplicate.status, 'current');
+  assert.equal(margins.locate(duplicate, manuscript.active).label, '原句相符');
+
+  // The unchanged later note shifts with the edit and remains locatable.
+  assert.deepEqual([later.from, later.to], [20, 22]);
+  assert.equal(later.status, 'current');
+  const laterLocation = margins.locate(later, manuscript.active);
+  assert.equal(manuscript.active.text.slice(laterLocation.start, laterLocation.end), '青灯');
+  assert.equal(laterLocation.line, 2);
+  assert.equal(laterLocation.label, '原句相符');
+
+  const report = margins.evidence(manuscript);
+  const reportTouched = report.find((entry) => entry.id === firstBridgeNote.id);
+  const reportLater = report.find((entry) => entry.id === laterNote.id);
+  assert.equal(reportTouched.statusLabel, '待复核');
+  assert.equal(reportTouched.reviewRequired, true);
+  assert.deepEqual(reportTouched.locator, { start: 4, end: 5, direction: 'none' });
+  assert.equal(reportLater.statusLabel, '原句相符');
+  assert.deepEqual(reportLater.locator, { start: 20, end: 22, direction: 'none' });
+  assert.equal(reportLater.preview.selected, '青灯');
 });

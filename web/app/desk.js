@@ -98,6 +98,7 @@ function sectionChanged(section) {
 
 function committedChange(change) {
   const manuscript = workspace.manuscript;
+  workspace.data.margins.syncChange(change);
   proofs.renderFormal(manuscript.sections());
   conductor.request(() => editing.pending, null);
   editing.renderRail();
@@ -122,6 +123,7 @@ bindDeskKeys(ui.root, {
   redo: () => editing.moveHistory('redo')
 });
 preserveEditorFocus(ui.root, ui.editor.controls.text, [
-  '[data-open-section]', '#copy-clip', '#save-clip', '#export-text', '#save-draft', '#open-comparison'
+  '[data-open-section]', '#copy-clip', '#save-clip', '#export-text', '#save-draft', '#open-comparison',
+  '#cancel-candidate'
 ]);
 workspace.openExample();

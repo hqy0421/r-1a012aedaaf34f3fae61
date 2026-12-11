@@ -14,20 +14,41 @@ function clipRow(entry) {
 }
 
 function annotationRow(entry, location) {
-  const visit = node('button', {
-    className: 'row-button',
-    attrs: { 'data-open-annotation': entry.id, type: 'button' }
-  }, [
-    node('strong', { text: entry.note }),
+  const status = location.status || entry.status || 'current';
+  const statusLabel = location.label
+    || (location.matches ? '原句相符' : '原句已变');
+  const details = [
     node('small', { text: '第 ' + location.line + ' 行 · ' + location.preview.selected }),
     node('small', {
-      className: location.matches ? '' : 'warning',
-      text: location.matches ? '原句相符' : '原句已变'
+      className: location.warning ? 'warning annotation-status' : 'annotation-status',
+      attrs: {
+        'data-annotation-status': status,
+        title: entry.quotation ? '批注原字句：' + entry.quotation : ''
+      },
+      text: statusLabel
     })
+  ];
+  if (status === 'review') {
+    details.push(node('small', {
+      className: 'warning annotation-review-detail',
+      attrs: { 'data-annotation-review': entry.id },
+      text: '原字句「' + entry.quotation + '」已被改动，定位保留在原修改处，需人工复核。'
+    }));
+  }
+  const visit = node('button', {
+    className: 'row-button',
+    attrs: { 'data-open-annotation': entry.id, type: 'button' },
+    title: '定位这条眉注'
+  }, [
+    node('strong', { text: entry.note }),
+    ...details
   ]);
   const remove = button('remove-' + entry.id, '移除');
   remove.dataset.removeAnnotation = entry.id;
-  return node('li', { className: 'split-row' }, [visit, remove]);
+  return node('li', {
+    className: 'split-row' + (status === 'review' ? ' annotation-needs-review' : ''),
+    attrs: { 'data-annotation-row': entry.id, 'data-status': status }
+  }, [visit, remove]);
 }
 
 function signRow(entry) {

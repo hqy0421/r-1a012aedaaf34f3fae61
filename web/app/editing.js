@@ -42,6 +42,7 @@ export class EditingFlow {
     this.#ui.redo.addEventListener('click', () => this.moveHistory('redo'));
     this.#ui.rescan.addEventListener('click', () => this.#changed.requestPreview());
     this.#ui.annotate.addEventListener('click', () => this.annotate());
+    this.#ui.cancelCandidate.addEventListener('click', () => this.cancelCandidate());
   }
 
   get text() {
@@ -60,6 +61,7 @@ export class EditingFlow {
     this.#surface.clear();
     this.#floating.render(null, '');
     this.#announcer.reset();
+    this.#ui.cancelCandidate.disabled = true;
     const data = this.#read();
     this.#ui.selectionFeedback.textContent = '';
     this.#surface.open(data.manuscript.active);
@@ -115,7 +117,14 @@ export class EditingFlow {
     const section = this.#read().manuscript.active;
     this.#floating.render(candidate, section.title);
     this.#announcer.publish(candidate);
+    this.#ui.cancelCandidate.disabled = !candidate?.text;
     this.#changed.candidate(candidate, sample);
+  }
+
+  cancelCandidate() {
+    const ok = this.#surface.cancel();
+    if (ok) this.#ui.selectionFeedback.textContent = '已取消候选，正文恢复原句。';
+    return ok;
   }
 
   moveHistory(direction) {

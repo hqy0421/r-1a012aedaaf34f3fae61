@@ -1,26 +1,47 @@
 import { node, setPressed, sizeLabel } from '../app/dom.js';
-import { candidateAtEnd, layoutDocument, summaryFor } from './projection.js';
+import { candidateProjection, layoutDocument, summaryFor } from './projection.js';
 
-function renderLine(line) {
-  return node('p', {
+function appendText(parent, value) {
+  if (value) parent.append(document.createTextNode(value));
+}
+
+function renderLine(line, candidateMark) {
+  const paragraph = node('p', {
     className: 'proof-line',
-    text: line.value || '\u00a0',
     attrs: {
       'data-line': line.index + 1,
       'data-from': line.from,
       'data-to': line.to
     }
   });
+  if (!candidateMark || candidateMark.end <= line.from || candidateMark.start >= line.to) {
+    paragraph.textContent = line.value || ' ';
+    return paragraph;
+  }
+  // The candidate span is contiguous in the projected line coordinates.
+  const cutStart = Math.max(candidateMark.start, line.from);
+  const cutEnd = Math.min(candidateMark.end, line.to);
+  const localStart = cutStart - line.from;
+  const localEnd = cutEnd - line.from;
+  appendText(paragraph, line.value.slice(0, localStart));
+  paragraph.append(node('mark', {
+    className: 'proof-candidate proof-candidate-inline',
+    text: line.value.slice(localStart, localEnd) || candidateMark.text,
+    attrs: {
+      'data-candidate': candidateMark.text,
+      'data-anchor-start': String(candidateMark.baseStart),
+      'data-anchor-end': String(candidateMark.baseEnd)
+    }
+  }));
+  appendText(paragraph, line.value.slice(localEnd));
+  if (!line.value) paragraph.textContent = ' ';
+  return paragraph;
 }
 
 function renderPage(page) {
-  const body = node('div', { className: 'proof-body' }, page.lines.map(renderLine));
-  if (page.candidate) {
-    body.append(node('p', { className: 'proof-candidate-line' }, [
-      node('span', { text: '待确认 ' }),
-      node('mark', { className: 'proof-candidate', text: page.candidate })
-    ]));
-  }
+  const body = node('div', {
+    className: 'proof-body'
+  }, page.lines.map((line) => renderLine(line, page.candidateMark)));
   return node('article', {
     className: 'proof-page',
     attrs: { 'data-section': page.id, 'data-revision': page.revision }
@@ -77,9 +98,10 @@ export class ProofPanes {
 
   renderCandidate(sections, id, candidate) {
     const startedAt = performance.now();
-    const layout = candidateAtEnd(sections, id, candidate);
+    const layout = candidateProjection(sections, id, candidate);
     replacePages(this.#draftHost, layout);
-    const text = this.#draftHost.querySelector('.proof-candidate')?.textContent || '';
+    const mark = this.#draftHost.querySelector('.proof-candidate');
+    const text = mark?.textContent || '';
     const paragraphCount = this.#draftHost.querySelectorAll('.proof-line').length;
     return { workMs: performance.now() - startedAt, text, paragraphCount };
   }

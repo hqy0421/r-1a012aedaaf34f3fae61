@@ -256,9 +256,48 @@ mark {
   display: inline-flex;
   align-items: center;
 }
+.editor-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem .9rem;
+  margin: .1rem 0 .35rem;
+}
+.editor-meta-row .editor-meta {
+  margin: 0;
+}
+#cancel-candidate {
+  min-height: 2rem;
+  padding: .2rem .72rem;
+  font-size: .85rem;
+}
+#cancel-candidate:disabled {
+  opacity: .5;
+}
 .counter {
   color: var(--muted);
   font-size: .82rem;
+}
+.annotation-status {
+  font-size: .8rem;
+  font-weight: 600;
+}
+.annotation-review-detail {
+  flex-basis: 100%;
+  font-size: .78rem;
+  line-height: 1.5;
+}
+.split-row.annotation-needs-review {
+  border-left: 3px solid var(--warning);
+  padding-left: .5rem;
+  background: #fbf3ec;
+  border-radius: .35rem;
+}
+.proof-candidate-inline {
+  background: #f4d47c;
+  outline: 1px solid #b98a2e;
+  outline-offset: -1px;
+  border-radius: .18rem;
 }
 .edit-actions {
   display: flex;

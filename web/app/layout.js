@@ -42,6 +42,7 @@ function createEditor() {
     rescan: button('redraw', '刷新校样'),
     selection: note('selection-status'),
     candidateStatus: node('div', { className: 'editor-meta', id: 'candidate-status' }),
+    cancelCandidate: button('cancel-candidate', '取消候选'),
     copy: button('copy-clip', '复制节选'),
     collect: button('save-clip', '收藏节选'),
     annotation: node('input', { id: 'annotation-text', attrs: { type: 'text', maxlength: '160' } }),
@@ -55,7 +56,7 @@ function createEditor() {
     ]),
     controls.editHost,
     controls.selection,
-    controls.candidateStatus,
+    node('div', { className: 'editor-meta-row' }, [controls.candidateStatus, controls.cancelCandidate]),
     node('div', { className: 'edit-actions' }, [
       toolbar(controls.copy, controls.collect),
       toolbar(labeled('眉注内容', controls.annotation), controls.annotate)

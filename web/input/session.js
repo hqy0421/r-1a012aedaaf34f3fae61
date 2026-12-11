@@ -27,6 +27,7 @@ export class CompositionSurface {
     editor.addEventListener('keyup', () => this.reportSelection());
     editor.addEventListener('pointerup', () => this.reportSelection());
     editor.addEventListener('focus', () => this.reportSelection());
+    editor.addEventListener('keydown', (event) => this.onKeyDown(event));
   }
 
   get composing() {
@@ -40,6 +41,36 @@ export class CompositionSurface {
   clear() {
     this.#session = null;
     this.#before = null;
+  }
+
+  onKeyDown(event) {
+    if (event.key !== 'Escape' || event.repeat) return;
+    if (!this.cancel()) return;
+    // While a real IME composition is active the browser/IME owns the Escape
+    // default and will still fire compositionend; leave that default alone.
+    // For synthetic/CDP key events (which may not produce compositionend) our
+    // own restore above already puts the sentence back.
+    if (!event.isComposing) event.preventDefault();
+  }
+
+  /**
+   * Discard the active candidate without committing and restore the sentence
+   * that was on the manuscript when the composition started, with the original
+   * selection restored.
+   */
+  cancel() {
+    const session = this.#session;
+    if (!session) return false;
+    const owner = this.#getSection();
+    if (owner.id === session.section) {
+      this.#editor.value = owner.text;
+      applyRange(this.#editor, session.range);
+    }
+    this.#session = null;
+    this.#before = null;
+    this.#events.candidate(null, null);
+    this.reportSelection();
+    return true;
   }
 
   beforeInput(event) {
